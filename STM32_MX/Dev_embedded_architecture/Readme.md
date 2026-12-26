@@ -295,7 +295,7 @@ graph TD
 
 | Attribute              | Details                                                                                                                                                                                                                                                                  |
 | :--------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Error Log**    | `Executing task: CMake: clean rebuild"undefined" is not a recognized command.``The terminal process failed to launch (exit code: -1).`                                                                                                                               |
+| **Error Log**    | `Executing task: CMake: clean rebuild"undefined" is not a recognized command.``The terminal process failed to launch (exit code: -1).`                                                                                                                                 |
 | **Trigger**      | Running task`CMake: clean rebuild` from the VS Code Task menu (`Terminal -> Run Task...`).                                                                                                                                                                           |
 | **Root Cause 1** | In`.vscode/tasks.json`, the task specified `"preset": "${command:cmake.activeBuildPresetName}"`. When no preset is actively selected in the CMake Tools status bar, VS Code resolves `${command:...}` to the literal JavaScript token `undefined`.               |
 | **Root Cause 2** | The global`"windows": { "options": { "shell": { "executable": "cmd.exe", "args": ["/d", "/c"] } } }` forced VS Code to spawn `cmd.exe /d /c undefined`. Windows Command Prompt searched for an executable named `undefined.exe` and aborted with exit code `-1`. |
@@ -337,13 +337,13 @@ The [.vscode/tasks.json](file:///.vscode/tasks.json) configuration has been upda
 1. **`Build: Clean Rebuild (build_and_flash.ps1)`** is configured as the default build task (`"isDefault": true`), allowing you to trigger clean rebuilds instantly via **`Ctrl + Shift + B`**:
    ```json
    {
-       "type": "shell",
+       "type": "process",
        "label": "Build: Clean Rebuild (build_and_flash.ps1)",
-       "command": "powershell",
+       "command": "powershell.exe",
        "args": [
            "-NoProfile",
            "-ExecutionPolicy", "Bypass",
-           "-File", "${workspaceFolder}/build_and_flash.ps1",
+           "-File", "${workspaceFolder}\\build_and_flash.ps1",
            "-Preset", "Debug"
        ],
        "group": {
@@ -354,12 +354,11 @@ The [.vscode/tasks.json](file:///.vscode/tasks.json) configuration has been upda
    }
    ```
 2. **`Build + Flash (build_and_flash.ps1)`** runs `build_and_flash.ps1` with the `-Flash` flag.
-3. **`CubeProg: Flash project (SWD)`** targets the concrete ELF path `${workspaceFolder}/build/Debug/Dev_embedded_architecture.elf`.
-
+3. **`CubeProg: Flash project (SWD)`** targets the concrete ELF path `${workspaceFolder}\\build\\Debug\\Dev_embedded_architecture.elf`.
 
 ---
 
-## 6.4 PowerShell Orchestrator: `build_and_flash.ps1`
+### 6.4 PowerShell Orchestrator: `build_and_flash.ps1`
 
 A standalone script [build_and_flash.ps1](file:///build_and_flash.ps1) is now available in the project root to perform clean rebuilds, memory footprint analysis, and hardware flashing without depending on VS Code extension states.
 
@@ -391,6 +390,7 @@ A standalone script [build_and_flash.ps1](file:///build_and_flash.ps1) is now av
 ### 6.5 Troubleshooting: `running scripts is disabled on this system (PSSecurityException)`
 
 If running `.\build_and_flash.ps1` produces:
+
 ```text
 File ...\build_and_flash.ps1 cannot be loaded because running scripts is disabled on this system.
 CategoryInfo: SecurityError: (:) [], PSSecurityException
@@ -399,14 +399,19 @@ CategoryInfo: SecurityError: (:) [], PSSecurityException
 By default, Windows restricts running unsigned `.ps1` files in PowerShell. Choose one of the 3 solutions below:
 
 #### Method 1: Enable Script Execution for Current User (Recommended - One-time setup)
+
 Run this once in PowerShell (does **not** require Administrator privileges):
+
 ```powershell
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ```
+
 *(Press `Y` to confirm).* You can now run `.\build_and_flash.ps1` directly anytime.
 
 #### Method 2: Use the `.bat` Wrapper (No Configuration Needed)
+
 A wrapper [build_and_flash.bat](file:///build_and_flash.bat) is provided that automatically bypasses the execution policy:
+
 ```cmd
 # Clean rebuild:
 .\build_and_flash.bat
@@ -416,7 +421,44 @@ A wrapper [build_and_flash.bat](file:///build_and_flash.bat) is provided that au
 ```
 
 #### Method 3: Run with `-ExecutionPolicy Bypass` Flag
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build_and_flash.ps1 -Flash
 ```
 
+---
+
+### 6.6 Troubleshooting: Git Bash Strips Backslashes in VS Code Tasks (Exit Code 127)
+
+| Attribute | Details |
+| :--- | :--- |
+| **Error Log** | `The argument 'E:CODESTM32_IDESTM32_MXDev_embedded_architecture/build_and_flash.ps1' to the -File parameter does not exist.` / `terminated with exit code: 127` |
+| **Trigger** | Running **`Ctrl + Shift + B`** or **`Build + Flash`** while VS Code's default terminal profile is set to **Git Bash** (`C:\Program Files\Git\bin\bash.exe`). |
+| **Root Cause** | Tasks used `"type": "shell"`, so VS Code wrapped the command in `bash.exe --login -i -c 'powershell ... -File E:\CODE\STM32_IDE\STM32_MX\Dev_embedded_architecture/build_and_flash.ps1 ...'`. Bash treats unquoted backslashes (`\`) as escape characters and strips them (`\C` -> `C`, `\S` -> `S`, `\D` -> `D`), corrupting the Windows path. |
+| **Fix** | Switch all tasks in [.vscode/tasks.json](file:///e:/CODE/STM32_IDE/STM32_MX/Dev_embedded_architecture/.vscode/tasks.json) to `"type": "process"` with explicit `.exe` commands (`powershell.exe`, `STM32_Programmer_CLI.exe`) and escaped Windows path separators (`\\`). |
+
+```mermaid
+graph TD
+    subgraph Broken["Broken: type shell with Git Bash"]
+        A1["VS Code Task (type: shell)"]
+        A2["Git Bash: bash.exe -c '...'"]
+        A3["Unquoted backslashes stripped: E:CODESTM32_IDE..."]
+        A4["powershell -File fails (exit code 127)"]
+        A1 --> A2 --> A3 --> A4
+    end
+
+    subgraph Fixed["Fixed: type process (Direct Spawn)"]
+        B1["VS Code Task (type: process)"]
+        B2["Direct spawn: powershell.exe with literal argv"]
+        B3["Path preserved: E:\\CODE\\...\\build_and_flash.ps1"]
+        B4["Clean rebuild and flash succeed"]
+        B1 --> B2 --> B3 --> B4
+    end
+```
+
+#### Why `"type": "process"` Is Preferred
+
+- **Shell-independent:** Bypasses the user's default VS Code terminal (`Git Bash`, `cmd.exe`, or `PowerShell`) and passes arguments directly as a literal `argv` array, so backslashes and spaces are never re-parsed.
+- **No nested shells:** Avoids launching `bash.exe` just to launch `powershell.exe`.
+- **Consistent across tasks:** Applied to all four tasks in [.vscode/tasks.json](file:///e:/CODE/STM32_IDE/STM32_MX/Dev_embedded_architecture/.vscode/tasks.json), including `CubeProg: Flash project (SWD)` which also passes `${workspaceFolder}\\build\\Debug\\Dev_embedded_architecture.elf`.
+- *Alternative (if `"type": "shell"` is ever required):* Use a relative path such as `./build_and_flash.ps1` with `"options": { "cwd": "${workspaceFolder}" }` so Bash never sees Windows backslashes.

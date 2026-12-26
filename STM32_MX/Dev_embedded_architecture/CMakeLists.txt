@@ -61,6 +61,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     ${CMAKE_SOURCE_DIR}/Core/User
     ${CMAKE_SOURCE_DIR}/Core/User/ring_buffer
+    ${CMAKE_SOURCE_DIR}/Core/User/state_machine
 )
 
 # Add project symbols (macros)

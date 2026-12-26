@@ -1,5 +1,5 @@
 # ninja log v5
-19	378	8129728694514454	build.ninja	def5ee0d9050ec25
+19	378	8199828258342164	build.ninja	def5ee0d9050ec25
 177	419	8129641100208635	cmake/stm32cubemx/CMakeFiles/STM32_Drivers.dir/__/__/Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_pwr_ex.c.obj	3745428c04f7e447
 79	230	8129641097995159	CMakeFiles/Dev_embedded_architecture.dir/Core/User/ring_buffer/ring_buffer.c.obj	1a0e2d3ea8d2be1d
 60	228	8129641097644706	CMakeFiles/Dev_embedded_architecture.dir/Core/Src/sysmem.c.obj	17526f0255975e29
